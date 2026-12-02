@@ -126,7 +126,13 @@ impl App {
                             ..Default::default()
                         },
                     );
-                    let response = ui.add(egui::Label::new(job).wrap());
+                    // Reserve space for two full VLAN IDs so refreshed metadata
+                    // does not reflow the controls with Linux font metrics.
+                    let response = if label == "VLAN" {
+                        ui.add_sized(egui::vec2(120.0, 0.0), egui::Label::new(job).wrap())
+                    } else {
+                        ui.add(egui::Label::new(job).wrap())
+                    };
                     if label == "VLAN" {
                         response.on_hover_text(
                             "认证服务器返回的 cvid / pvid；这些值可能随接入位置变化",

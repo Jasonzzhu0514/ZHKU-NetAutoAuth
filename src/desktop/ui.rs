@@ -22,6 +22,10 @@ impl Desktop {
                     if before != self.preferences.close { self.save(); }
                     self.save_error(ui);
                     ui.separator();
+                    ui.label(egui::RichText::new("守护检查间隔").strong());
+                    if ui.add(egui::DragValue::new(&mut self.preferences.guard_interval_seconds)
+                        .range(30..=3600).suffix(" 秒")).changed() { self.save(); }
+                    ui.separator();
                     if ui.checkbox(&mut self.preferences.auto_check_updates,"认证联网后自动检查更新").changed() {self.save();}
                     updater.ui(ui);
                 });
@@ -33,7 +37,7 @@ impl Desktop {
                 ui.label(egui::RichText::new("后台运行与关闭窗口").size(18.0).strong());
                 ui.add_space(8.0);
                 ui.label("默认点击窗口 × 会隐藏到系统托盘，已开启的自动守护会继续运行。");
-                ui.label("双击托盘图标可恢复窗口，右键菜单可以查看状态或退出程序。");
+                ui.label("在托盘菜单中选择「打开窗口」可恢复窗口，也可以查看状态或退出程序。");
                 ui.add_space(8.0);
                 self.close_options(ui);
                 ui.label(egui::RichText::new("之后可在页面右上角「设置」中更改。隐藏窗口不会自动开启守护，也不会注销校园网。").size(12.0).color(theme::SECONDARY));

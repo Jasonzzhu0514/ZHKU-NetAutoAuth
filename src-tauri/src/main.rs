@@ -23,6 +23,9 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             app.manage(state::DesktopState::new());
+            #[cfg(target_os = "linux")]
+            let ready = zhku_netautoauth_gui::linux::tray_available() && tray::install(app).is_ok();
+            #[cfg(not(target_os = "linux"))]
             let ready = tray::install(app).is_ok();
             app.state::<state::DesktopState>()
                 .tray_ready

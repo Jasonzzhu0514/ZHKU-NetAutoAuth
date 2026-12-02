@@ -111,6 +111,10 @@ impl Updater {
     }
 
     fn download(&mut self, ctx: &egui::Context) {
+        if !platform::INSTALL_SUPPORTED {
+            self.installation_error(platform::MANUAL_UPDATE);
+            return;
+        }
         let (Some(release), Some(target)) = (self.release.clone(), self.target.clone()) else {
             return;
         };
@@ -206,6 +210,10 @@ impl Updater {
     }
 
     pub fn install(&mut self, resume_guard: bool) -> bool {
+        if !platform::INSTALL_SUPPORTED {
+            self.installation_error(platform::MANUAL_UPDATE);
+            return false;
+        }
         let Some(prepared) = self.prepared.take() else {
             return false;
         };

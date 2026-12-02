@@ -1,12 +1,14 @@
 # ZHKU-NetAutoAuth
 
-连接校园网后，还要反复打开浏览器、输入账号密码？**ZHKU-NetAutoAuth** 是面向仲恺农业工程学院**白云校区**的 Windows 校园网自动认证客户端。填写账号密码后即可登录，开启自动守护后，认证掉线会自动重新连接。
+连接校园网后，还要反复打开浏览器、输入账号密码？**ZHKU-NetAutoAuth** 是面向仲恺农业工程学院**白云校区**的 Windows、Ubuntu 和 OpenWrt 校园网自动认证客户端。填写账号密码后即可登录，开启自动守护后，认证掉线会自动重新连接。
 
 ![ZHKU-NetAutoAuth 主界面示意图](docs/images/home-preview.png)
 
 ## 适合谁使用？
 
 - 使用 **Windows 10 / 11，64 位**电脑的白云校区同学。
+- 使用 **Ubuntu 20.04 / 22.04 / 24.04 / 26.04，x86_64（amd64）**桌面系统的同学，与 Windows 共用 Electron 界面。
+- 使用接入校园网的 **OpenWrt 25.12 或更新版本**路由器的同学，详见 [LuCI 安装与配置](openwrt/README.md)。
 - **办公区**已支持认证、注销和断线自动重认证。
 - **宿舍区目前仅支持区域识别，暂不支持自动认证。**
 
@@ -14,12 +16,32 @@
 
 ## 下载
 
-前往 [GitHub Releases](https://github.com/Jasonzzhu0514/ZHKU-NetAutoAuth/releases)，下载 Windows 桌面版的 exe 附件。无需安装 Python 或 Rust。
+前往 [GitHub Releases](https://github.com/Jasonzzhu0514/ZHKU-NetAutoAuth/releases)，下载对应系统的附件。发行版可直接使用。
 
 | 版本 | 下载文件 | 怎么选？ |
 | --- | --- | --- |
-| 安装版（推荐） | `ZHKU-NetAutoAuth-Setup.exe` | 按提示安装，提供开始菜单和卸载入口 |
-| 便携版 | `ZHKU-NetAutoAuth.exe` | 无需安装，下载后双击运行 |
+| Windows x64 安装版 | `ZHKU-NetAutoAuth-Electron-Setup.exe` | 按提示安装，提供开始菜单和卸载入口 |
+| Windows x64 便携版 | `ZHKU-NetAutoAuth-Electron.exe` | 下载后双击运行 |
+| Ubuntu amd64 安装版 | `ZHKU-NetAutoAuth-Electron-Ubuntu-amd64.deb` | 通过 APT 安装，统一支持 Ubuntu 20.04 及更新版本 |
+| Ubuntu amd64 便携版 | `ZHKU-NetAutoAuth-Electron-Ubuntu-amd64.AppImage` | 设置为可执行后直接运行 |
+| OpenWrt 25.12+ | `luci-app-zhku-campus-auth-*.apk` | 在 OpenWrt 路由器上安装，在 LuCI 中配置 |
+
+本次发布也提供旧 Windows 客户端使用的 `ZHKU-NetAutoAuth-Setup.exe` 和 `ZHKU-NetAutoAuth.exe`，供旧版更新。切换到 Electron 前请先退出正在运行的旧客户端，两者共用账号和设置。
+
+Ubuntu 安装版可在下载目录执行：
+
+```bash
+sudo apt install ./ZHKU-NetAutoAuth-Electron-Ubuntu-amd64.deb
+```
+
+安装后在应用列表搜索 **ZHKU-NetAutoAuth**。AppImage 在下载目录执行：
+
+```bash
+chmod +x ZHKU-NetAutoAuth-Electron-Ubuntu-amd64.AppImage
+./ZHKU-NetAutoAuth-Electron-Ubuntu-amd64.AppImage
+```
+
+OpenWrt 的安装命令和依赖见 [LuCI 安装与配置](openwrt/README.md)。
 
 ## 第一次使用
 
@@ -46,17 +68,21 @@
 
 「记住密码」会将账号密码加密保存在本机；取消勾选后清除保存的密码，本次输入仍可用于认证。需要删除保存的账号时，先停止守护并等待请求完成，再点击账号框右侧的下拉箭头，在保存账号旁点击 ×。删除账号不会注销网络。
 
+Ubuntu 使用 GNOME Keyring（Secret Service）保存加密密钥，配置位于 `${XDG_DATA_HOME:-~/.local/share}/ZHKU-NetAutoAuth/`。密钥环未解锁或不可用时仍可手动认证，记住密码和自动登录需要先恢复密钥环。
+
 ### 放到后台
 
 在设置中选择「驻留系统托盘」后，关闭窗口仍会继续运行已开启的守护。双击托盘图标，或右键选择「打开窗口」，即可返回界面。
+
+Ubuntu 请在托盘菜单选择「打开窗口」。桌面需要启用 AppIndicator 扩展（Ubuntu 默认桌面通常已提供）；没有可用托盘时，关闭窗口会退出，可最小化窗口继续守护。
 
 托盘菜单中的「退出程序」会停止守护并退出，不会主动注销校园网。**隐藏窗口不会自动开启守护**，请先打开守护开关。
 
 ### 更新软件
 
-在「设置 → 软件更新」中检查新版本，也可以开启联网后自动检查更新。发现更新后，按提示下载，再确认「安装并重启」；软件不会自行下载或安装。
+在「设置 → 关于」中检查新版本，也可以开启联网后自动检查更新。Electron 版发现更新后会显示说明，退出客户端后，前往发布页面下载同类型的新文件。安装版运行新版安装程序，便携版替换原文件。AppImage 替换后需要给新文件添加执行权限。
 
-更新会保留现有配置。已记住密码时，更新前正在运行的守护会在重启后恢复；未记住的密码需要重新输入。如果软件内更新失败，可以直接从 Releases 下载新版。
+旧 Windows 客户端可按软件内的提示下载，确认后安装并重启。
 
 ## 常见问题
 
@@ -74,7 +100,7 @@
 
 **卸载后，账号和设置会被删除吗？**
 
-默认保留，重装后可以继续使用。需要清除时，在卸载向导中勾选「同时删除账号与设置」。安装版和便携版共用配置，清除后便携版也需要重新填写。
+默认保留，重装后可以继续使用。安装版和便携版共用配置。
 
 ## 反馈问题
 

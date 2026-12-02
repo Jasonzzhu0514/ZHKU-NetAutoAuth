@@ -42,6 +42,7 @@ export interface UpdateState {
   revision: number;
   version: string;
   edition: string;
+  installSupported: boolean;
   message: string;
   failed: boolean;
   rollback: boolean;

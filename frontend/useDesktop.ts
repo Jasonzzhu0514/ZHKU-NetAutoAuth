@@ -1,5 +1,4 @@
-import { invoke, isTauri } from '@tauri-apps/api/core';
-import { listen, UnlistenFn } from '@tauri-apps/api/event';
+import { invoke, isDesktop, listen, type UnlistenFn } from './desktopBridge';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Account, ClientState, Preferences, UpdateState, View } from './types';
 import { mergeView, newest } from './stateSync';
@@ -53,7 +52,7 @@ export function useDesktop() {
     let pendingClient: ClientState | null = null;
     let pendingUpdater: UpdateState | null = null;
     async function start() {
-      if (!isTauri()) { setError('请从桌面客户端启动，以连接认证服务。'); return; }
+      if (!isDesktop()) { setError('请从桌面客户端启动，以连接认证服务。'); return; }
       const subscribe = async <T,>(name: string, handler: (value: T) => void) => {
         const unsubscribe = await listen<T>(name, (event) => { if (alive) handler(event.payload); });
         if (alive) subscriptions.push(unsubscribe); else unsubscribe();
@@ -67,6 +66,7 @@ export function useDesktop() {
         setView((old) => old ? { ...old, updater: newest(old.updater, updater) } : old);
       });
       await subscribe('window-hidden', () => setShowPassword(false));
+      await subscribe<string>('core-error', (message) => { setError(message); setReady(false); });
       await subscribe('show-notice', () => setNotice(true));
       await subscribe('request-close', () => {
         void flushAccount().catch((e) => setError(String(e)))

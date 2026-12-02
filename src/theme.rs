@@ -101,6 +101,26 @@ fn configure_fonts(ctx: &egui::Context) {
             }
         }
     }
+    #[cfg(target_os = "linux")]
+    for file in [
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/opentype/noto/NotoSerifCJK-Regular.ttc",
+        "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
+    ] {
+        if let Ok(bytes) = std::fs::read(file) {
+            fonts
+                .font_data
+                .insert("chinese".into(), egui::FontData::from_owned(bytes).into());
+            for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
+                fonts
+                    .families
+                    .entry(family)
+                    .or_default()
+                    .push("chinese".into());
+            }
+            break;
+        }
+    }
     bold.extend(
         fonts.families[&egui::FontFamily::Proportional]
             .iter()

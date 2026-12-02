@@ -12,6 +12,37 @@ pub(super) enum InstallMode {
     Installed,
     #[default]
     Portable,
+    LinuxNative,
+    LinuxDesktop,
+    ElectronWindows,
+    ElectronWindowsPortable,
+    ElectronLinux,
+    ElectronAppImage,
+}
+
+impl InstallMode {
+    pub(super) fn edition(self) -> &'static str {
+        match self {
+            Self::Installed => "安装版",
+            Self::Portable => "便携版",
+            Self::LinuxNative => "Ubuntu 20.04 兼容版",
+            Self::LinuxDesktop => "Ubuntu 桌面版",
+            Self::ElectronWindows => "Windows 桌面版",
+            Self::ElectronWindowsPortable => "Windows 便携版",
+            Self::ElectronLinux => "Ubuntu 桌面版",
+            Self::ElectronAppImage => "Ubuntu AppImage 便携版",
+        }
+    }
+
+    pub(super) fn is_electron(self) -> bool {
+        matches!(
+            self,
+            Self::ElectronWindows
+                | Self::ElectronWindowsPortable
+                | Self::ElectronLinux
+                | Self::ElectronAppImage
+        )
+    }
 }
 
 #[derive(Clone)]
@@ -85,6 +116,12 @@ pub(super) fn parse(value: &Value, mode: InstallMode) -> Result<Release, String>
     let name = match mode {
         InstallMode::Installed => "ZHKU-NetAutoAuth-Setup.exe",
         InstallMode::Portable => "ZHKU-NetAutoAuth.exe",
+        InstallMode::LinuxNative => "ZHKU-NetAutoAuth-Ubuntu20.04-amd64.deb",
+        InstallMode::LinuxDesktop => "ZHKU-NetAutoAuth-Ubuntu22.04-amd64.deb",
+        InstallMode::ElectronWindows => "ZHKU-NetAutoAuth-Electron-Setup.exe",
+        InstallMode::ElectronWindowsPortable => "ZHKU-NetAutoAuth-Electron.exe",
+        InstallMode::ElectronLinux => "ZHKU-NetAutoAuth-Electron-Ubuntu-amd64.deb",
+        InstallMode::ElectronAppImage => "ZHKU-NetAutoAuth-Electron-Ubuntu-amd64.AppImage",
     };
     let assets = value["assets"].as_array().ok_or("未找到更新附件")?;
     let mut matching = assets
@@ -104,7 +141,15 @@ pub(super) fn parse(value: &Value, mode: InstallMode) -> Result<Release, String>
     }
     let size = asset["size"]
         .as_u64()
-        .filter(|n| *n > 0 && *n <= MAX_PACKAGE)
+        .filter(|n| {
+            *n > 0
+                && *n
+                    <= if mode.is_electron() {
+                        256 * 1024 * 1024
+                    } else {
+                        MAX_PACKAGE
+                    }
+        })
         .ok_or("更新包大小无效")?;
     let hash = asset["digest"]
         .as_str()
@@ -208,6 +253,51 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn releases_require_attachments_for_the_platform_and_desktop_runtime() {
+        for (mode, name, size) in [
+            (
+                InstallMode::LinuxNative,
+                "ZHKU-NetAutoAuth-Ubuntu20.04-amd64.deb",
+                1000,
+            ),
+            (
+                InstallMode::LinuxDesktop,
+                "ZHKU-NetAutoAuth-Ubuntu22.04-amd64.deb",
+                1000,
+            ),
+            (
+                InstallMode::ElectronLinux,
+                "ZHKU-NetAutoAuth-Electron-Ubuntu-amd64.deb",
+                110 * 1024 * 1024,
+            ),
+            (
+                InstallMode::ElectronWindows,
+                "ZHKU-NetAutoAuth-Electron-Setup.exe",
+                110 * 1024 * 1024,
+            ),
+            (
+                InstallMode::ElectronWindowsPortable,
+                "ZHKU-NetAutoAuth-Electron.exe",
+                110 * 1024 * 1024,
+            ),
+            (
+                InstallMode::ElectronAppImage,
+                "ZHKU-NetAutoAuth-Electron-Ubuntu-amd64.AppImage",
+                124 * 1024 * 1024,
+            ),
+        ] {
+            assert!(parse(&release(), mode).is_err());
+            let mut value = release();
+            value["assets"][0]["name"] = Value::String(name.into());
+            value["assets"][0]["size"] = Value::from(size);
+            value["assets"][0]["browser_download_url"] =
+                Value::String(format!("{RELEASES_URL}/download/v2.10.0/{name}"));
+            assert!(parse(&value, mode).unwrap().url.ends_with(name));
+            assert!(parse(&value, InstallMode::Portable).is_err());
+        }
     }
     #[test]
     fn draft_prerelease_legacy_and_duplicate_assets_are_rejected() {

@@ -1,0 +1,99 @@
+name: Electron desktop preview
+
+on:
+  workflow_call:
+  push:
+    branches: [feat/electron-desktop]
+  pull_request:
+    paths:
+      - 'desktop/**'
+      - 'frontend/**'
+      - 'src/**'
+      - 'Cargo.*'
+      - 'electron-builder.json'
+      - 'package*.json'
+      - 'scripts/*electron*'
+      - 'tsconfig.desktop.json'
+      - '.github/workflows/electron-preview.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run test:ui
+      - run: cargo test --locked --no-default-features
+      - run: npm run desktop:build
+      - name: Verify Windows installer and portable application
+        shell: pwsh
+        run: |
+          $installed = Join-Path $env:RUNNER_TEMP 'ZHKU-Electron-Install'
+          $setup = (Resolve-Path 'dist/electron/ZHKU-NetAutoAuth-Electron-Setup.exe').Path
+          $process = Start-Process -FilePath $setup -ArgumentList "/S /D=$installed" -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Electron installation failed: $($process.ExitCode)" }
+          $env:ZHKU_ELECTRON_SMOKE_EXECUTABLE = (Resolve-Path (Join-Path $installed 'ZHKU-NetAutoAuth.exe')).Path
+          $env:ZHKU_ELECTRON_SMOKE_EDITION = 'Windows 桌面版'
+          npm run test:desktop
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:ZHKU_ELECTRON_SMOKE_EXECUTABLE = (Resolve-Path 'dist/electron/ZHKU-NetAutoAuth-Electron.exe').Path
+          $env:ZHKU_ELECTRON_SMOKE_EDITION = 'Windows 便携版'
+          npm run test:desktop
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Electron-Windows-x64
+          path: dist/electron/*.exe
+          if-no-files-found: error
+
+  ubuntu:
+    runs-on: ubuntu-22.04
+    container: ubuntu:20.04
+    steps:
+      - name: Install Ubuntu 20.04 build and desktop dependencies
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends build-essential ca-certificates curl git xz-utils dpkg-dev xvfb xauth dbus-x11 libgtk-3-0 libnotify4 libnss3 libxss1 libxtst6 xdg-utils libatspi2.0-0 libuuid1 libasound2 libgbm1 gnome-keyring fonts-noto-cjk
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --no-default-features --all-targets -- -D warnings
+      - run: cargo test --locked --no-default-features
+      - run: npm run desktop:build
+      - name: Verify packaged Electron application
+        run: |
+          appimage="$PWD/dist/electron/ZHKU-NetAutoAuth-Electron-Ubuntu-amd64.AppImage"
+          deb="$PWD/dist/electron/ZHKU-NetAutoAuth-Electron-Ubuntu-amd64.deb"
+          unpacked="$(mktemp -d)"
+          dpkg-deb -x "$deb" "$unpacked"
+          ZHKU_ELECTRON_SMOKE_EXECUTABLE="$unpacked/opt/ZHKU-NetAutoAuth/zhku-netautoauth" \
+            xvfb-run -a dbus-run-session -- npm run test:desktop
+          APPIMAGE_EXTRACT_AND_RUN=1 ZHKU_ELECTRON_SMOKE_EDITION='Ubuntu AppImage 便携版' \
+            ZHKU_ELECTRON_SMOKE_EXECUTABLE="$appimage" xvfb-run -a dbus-run-session -- npm run test:desktop
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Electron-Ubuntu-amd64
+          path: |
+            dist/electron/*.deb
+            dist/electron/*.AppImage
+          if-no-files-found: error

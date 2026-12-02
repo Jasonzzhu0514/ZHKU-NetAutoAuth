@@ -32,6 +32,7 @@ pub struct Snapshot {
     pub revision: u64,
     pub version: &'static str,
     pub edition: &'static str,
+    pub install_supported: bool,
     pub message: String,
     pub failed: bool,
     pub rollback: bool,
@@ -87,6 +88,19 @@ impl Default for Service {
 }
 
 impl Service {
+    pub fn initialize_electron(&mut self, portable: bool) {
+        self.mode = match (cfg!(windows), portable) {
+            (true, false) => InstallMode::ElectronWindows,
+            (true, true) => InstallMode::ElectronWindowsPortable,
+            (false, false) => InstallMode::ElectronLinux,
+            (false, true) => InstallMode::ElectronAppImage,
+        };
+    }
+
+    fn install_supported(&self) -> bool {
+        platform::INSTALL_SUPPORTED && !self.mode.is_electron()
+    }
+
     pub fn initialize(&mut self) {
         self.target = std::env::current_exe()
             .ok()
@@ -109,11 +123,8 @@ impl Service {
         Snapshot {
             revision: self.revision,
             version: env!("CARGO_PKG_VERSION"),
-            edition: if self.mode == InstallMode::Installed {
-                "安装版"
-            } else {
-                "便携版"
-            },
+            edition: self.mode.edition(),
+            install_supported: self.install_supported(),
             message: self.message.clone(),
             failed: self.failed,
             rollback: self.rollback,
@@ -162,6 +173,9 @@ impl Service {
     }
 
     pub fn download(&mut self) -> Result<(), String> {
+        if !self.install_supported() {
+            return Err(platform::MANUAL_UPDATE.into());
+        }
         if self.receiver.is_some() {
             return Err("请等待当前更新任务完成".into());
         }
@@ -192,6 +206,9 @@ impl Service {
     }
 
     pub fn install(&mut self, resume_guard: bool) -> Result<(), String> {
+        if !self.install_supported() {
+            return Err(platform::MANUAL_UPDATE.into());
+        }
         let prepared = self.prepared.take().ok_or("请先下载并校验更新包")?;
         let release = self.release.as_ref().ok_or("更新信息已失效，请重新检查")?;
         if let Err(error) = install::launch(prepared, release, self.mode, resume_guard) {
@@ -285,6 +302,9 @@ impl Drop for Service {
 }
 
 pub fn helper_entry() -> bool {
+    if !platform::INSTALL_SUPPORTED {
+        return false;
+    }
     let args: Vec<_> = std::env::args_os().collect();
     if let Some(index) = args.iter().position(|arg| arg == "--apply-update") {
         if let Some(manifest) = args.get(index + 1)
@@ -316,6 +336,16 @@ pub fn project_page(target: &str) -> Result<String, String> {
 #[cfg(test)]
 mod project_page_tests {
     use super::*;
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn linux_updates_use_manual_installation() {
+        let mut service = Service::default();
+        assert!(!service.snapshot().install_supported);
+        assert_eq!(service.download().unwrap_err(), platform::MANUAL_UPDATE);
+        assert_eq!(service.install(false).unwrap_err(), platform::MANUAL_UPDATE);
+        assert!(!service.snapshot().busy);
+    }
 
     #[test]
     fn project_links_are_limited_to_known_repository_pages() {

@@ -1,5 +1,8 @@
 #[cfg(windows)]
 mod native;
+#[cfg(target_os = "linux")]
+#[path = "linux.rs"]
+mod native;
 mod preferences;
 #[cfg(windows)]
 mod tray;
@@ -22,7 +25,7 @@ pub(super) enum Command {
 pub(crate) struct Desktop {
     preferences: Preferences,
     file: Option<PathBuf>,
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     native: Option<native::NativeDesktop>,
     hidden: bool,
     exiting: bool,
@@ -44,7 +47,7 @@ impl Desktop {
             }
             Err(e) => errors.push(e),
         }
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         {
             match native::NativeDesktop::new(cc) {
                 Ok(native) => self.native = Some(native),
@@ -56,11 +59,11 @@ impl Desktop {
     }
 
     pub fn ready(&self) -> bool {
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         {
             self.native.is_some()
         }
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, target_os = "linux")))]
         {
             false
         }
@@ -108,13 +111,13 @@ impl Desktop {
     }
 
     pub fn update(&mut self, ctx: &egui::Context, status: &Status, guarding: bool) -> bool {
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         let commands = self
             .native
             .as_ref()
             .map(|native| native.take_commands())
             .unwrap_or_default();
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, target_os = "linux")))]
         let commands: Vec<Command> = Vec::new();
         for command in commands {
             self.command(command, ctx);
@@ -122,7 +125,7 @@ impl Desktop {
         if ctx.input(|i| i.viewport().close_requested()) && !self.exiting {
             self.close_requested(ctx, self.ready());
         }
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         if let Some(native) = &mut self.native {
             let background =
                 self.hidden || ctx.input(|input| input.viewport().minimized.unwrap_or(false));
@@ -153,7 +156,7 @@ impl Desktop {
     }
 
     pub fn shutdown(&mut self) {
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         {
             self.native = None;
         }

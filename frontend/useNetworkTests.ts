@@ -1,5 +1,4 @@
-import { invoke, isTauri } from '@tauri-apps/api/core';
-import { listen } from '@tauri-apps/api/event';
+import { invoke, isDesktop, listen } from './desktopBridge';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { WebsiteTests } from './networkTests';
 
@@ -19,7 +18,7 @@ export function useNetworkTests(active: boolean) {
     let unsubscribe: (() => void) | undefined;
     setReady(false);
     const start = async () => {
-      if (!isTauri()) throw new Error('请从桌面客户端启动网络测试。');
+      if (!isDesktop()) throw new Error('请从桌面客户端启动网络测试。');
       const stop = await listen<WebsiteTests>('network-test-state', event => { if (alive) merge(event.payload); });
       if (!alive) { stop(); return; }
       unsubscribe = stop;

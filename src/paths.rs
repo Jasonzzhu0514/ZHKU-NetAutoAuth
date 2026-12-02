@@ -17,11 +17,42 @@ pub fn desktop_preferences() -> Result<PathBuf, String> {
     migrate(&app_data()?, "desktop.json")
 }
 
+#[cfg(windows)]
 fn data_root() -> Result<PathBuf, String> {
     std::env::var_os("LOCALAPPDATA")
         .filter(|value| !value.is_empty())
         .map(|value| PathBuf::from(value).join("ZHKU-NetAutoAuth"))
         .ok_or_else(|| "无法确定 Windows 本地应用数据目录".into())
+}
+
+#[cfg(target_os = "linux")]
+fn data_root() -> Result<PathBuf, String> {
+    linux_data_root(
+        std::env::var_os("XDG_DATA_HOME").as_deref(),
+        std::env::var_os("HOME").as_deref(),
+    )
+}
+
+#[cfg(target_os = "linux")]
+fn linux_data_root(
+    xdg: Option<&std::ffi::OsStr>,
+    home: Option<&std::ffi::OsStr>,
+) -> Result<PathBuf, String> {
+    let root = xdg
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .or_else(|| {
+            home.map(PathBuf::from)
+                .filter(|path| path.is_absolute())
+                .map(|path| path.join(".local/share"))
+        })
+        .ok_or("无法确定 Linux 用户数据目录，请检查 HOME 或 XDG_DATA_HOME")?;
+    Ok(root.join("ZHKU-NetAutoAuth"))
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
+fn data_root() -> Result<PathBuf, String> {
+    Err("当前系统暂不支持保存配置".into())
 }
 
 pub(crate) fn legacy_credentials(file: &Path) -> Option<PathBuf> {
@@ -112,6 +143,25 @@ fn migrate(root: &Path, name: &str) -> Result<PathBuf, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn linux_paths_follow_xdg_and_ignore_relative_directories() {
+        use std::ffi::OsStr;
+        let home = Some(OsStr::new("/home/example"));
+        assert_eq!(
+            linux_data_root(Some(OsStr::new("/custom/data")), home).unwrap(),
+            PathBuf::from("/custom/data/ZHKU-NetAutoAuth")
+        );
+        for xdg in [None, Some(OsStr::new("")), Some(OsStr::new("relative"))] {
+            assert_eq!(
+                linux_data_root(xdg, home).unwrap(),
+                PathBuf::from("/home/example/.local/share/ZHKU-NetAutoAuth")
+            );
+        }
+        assert!(linux_data_root(None, None).is_err());
+        assert!(linux_data_root(None, Some(OsStr::new("relative"))).is_err());
+    }
 
     #[test]
     fn migrates_encrypted_bytes_and_settings_without_reencoding() {

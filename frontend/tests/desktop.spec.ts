@@ -1,6 +1,18 @@
 import { expect, test } from '@playwright/test';
 import { desktopCalls, mockDesktop } from './desktopMock';
 
+test('Linux 更新引导安装 Ubuntu 包，不提供 Windows 自动安装操作', async ({ page }) => {
+  await mockDesktop(page, 'linux-update');
+  await page.goto('/');
+  await expect.poll(() => desktopCalls(page)).toContain('ready');
+  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await expect(page.getByText('请从发布页面下载与当前版本类型对应的文件后更新。')).toBeVisible();
+  await expect(page.getByText('Linux 更新说明', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '下载更新', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '安装并重启', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '发布页面', exact: true })).toBeVisible();
+});
+
 test('打开认证页面期间不显示刷新动画，也不发送状态检查', async ({ page }) => {
   await mockDesktop(page, 'startup-race', [], true);
   await page.goto('/');
@@ -26,6 +38,13 @@ test('关于显示运行版本及许可证，项目链接由桌面接口打开',
   await page.getByRole('button', { name: '设置', exact: true }).click();
   const about = page.locator('.about-card');
   await expect(about.getByText('v2.1.0 · 便携版', { exact: true })).toBeVisible();
+  await about.getByRole('button', { name: '检查更新', exact: true }).click();
+  await expect(about.getByRole('status')).toHaveText('当前已是最新版本');
+  const autoCheck = about.getByRole('switch', { name: '自动检查更新' });
+  await expect(autoCheck).not.toBeChecked();
+  await autoCheck.click();
+  await expect.poll(() => desktopCalls(page)).toContain('auto-check-updates:true');
+  await expect(autoCheck).toBeChecked();
   await expect(about.getByText('许可证：MIT', { exact: true })).toBeVisible();
   await about.getByRole('button', { name: '许可证：MIT', exact: true }).click();
   const licenseDialog = page.getByRole('dialog', { name: 'MIT 许可证', exact: true });
@@ -37,7 +56,7 @@ test('关于显示运行版本及许可证，项目链接由桌面接口打开',
   await expect(licenseText).toContainText('OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.');
   await licenseDialog.getByRole('button', { name: '关闭', exact: true }).click();
   await expect(licenseDialog).toBeHidden();
-  await about.getByRole('button', { name: '项目主页', exact: true }).click();
+  await about.getByRole('button', { name: '在 GitHub 加星', exact: true }).click();
   await expect.poll(() => desktopCalls(page)).toContain('project:home');
   await about.getByRole('button', { name: '反馈问题', exact: true }).click();
   await expect.poll(() => desktopCalls(page)).toContain('project:issues');
@@ -54,7 +73,7 @@ test('初始化期间收到完成事件，不被旧 busy 快照覆盖', async ({
   await page.getByRole('button', { name: '认证页面', exact: true }).click();
   await expect.poll(() => desktopCalls(page)).toContain('open-auth-page');
   await page.getByRole('button', { name: '设置', exact: true }).click();
-  await expect(page.getByText('检查已完成', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('status').filter({ hasText: /^检查已完成$/ })).toBeVisible();
   await page.getByRole('button', { name: '主页', exact: true }).click();
   await page.getByRole('button', { name: '刷新状态' }).click();
   await expect.poll(() => desktopCalls(page)).toContain('check');

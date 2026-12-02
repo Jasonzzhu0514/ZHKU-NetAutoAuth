@@ -1,4 +1,6 @@
 pub mod client;
+#[cfg(target_os = "linux")]
+pub mod linux;
 pub mod network_tests;
 pub mod paths;
 pub mod portal;

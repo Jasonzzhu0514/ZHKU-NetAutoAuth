@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=ZHKU-NetAutoAuth
+Comment=ZHKU Baiyun campus network authentication
+Comment[zh_CN]=仲恺白云校区校园网自动认证
+Exec=zhku-netautoauth
+Icon=zhku-netautoauth
+Terminal=false
+Categories=Network;
+StartupNotify=true

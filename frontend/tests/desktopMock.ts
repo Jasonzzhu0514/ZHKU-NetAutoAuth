@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import type { LogEntry, UpdateState } from '../types';
 
-export async function mockDesktop(page: Page, mode: 'startup-race' | 'save-failure', logs: LogEntry[] = [], holdAuthPage = false) {
+export async function mockDesktop(page: Page, mode: 'startup-race' | 'save-failure' | 'linux-update', logs: LogEntry[] = [], holdAuthPage = false) {
   await page.addInitScript(({ mode, logs, holdAuthPage }) => {
     const callbacks = new Map<number, (event: unknown) => void>();
     const listeners = new Map<string, number[]>();
@@ -19,10 +19,12 @@ export async function mockDesktop(page: Page, mode: 'startup-race' | 'save-failu
       network: { state: 'online', region: '测试区域', ip: '192.0.2.1', account: '', mac: '', cvid: '', pvid: '', detail: '' },
       preferences: { closeBehavior: 'exit', noticeAcknowledged: true, autoCheckUpdates: false, guardIntervalSeconds: 30 },
     };
-    let updater: UpdateState = { revision: 1, version: '2.1.0', edition: '便携版', message: '尚未检查更新',
+    let updater: UpdateState = { revision: 1, version: '2.1.0', edition: '便携版', installSupported: true, message: '尚未检查更新',
       failed: false, rollback: false, busy: false, downloading: false, bytes: 0, prepared: false, release: null };
     if (mode === 'save-failure') updater = { ...updater, prepared: true,
       release: { version: '2.2.0', notes: '', page: 'https://example.com/test-release', size: 10 } };
+    if (mode === 'linux-update') updater = { ...updater, edition: 'Ubuntu 桌面版', installSupported: false,
+      release: { version: '2.2.0', notes: 'Linux 更新说明', page: 'https://example.com/test-release', size: 10 } };
     const emit = (event: string, payload: unknown) => {
       for (const id of listeners.get(event) || []) callbacks.get(id)?.({ event, id, payload });
     };
@@ -71,7 +73,13 @@ export async function mockDesktop(page: Page, mode: 'startup-race' | 'save-failu
           if (command === 'save_preferences') {
             client = { ...client, revision: client.revision + 1, preferences: args.preferences };
             calls.push(`interval:${args.preferences.guardIntervalSeconds}`);
+            calls.push(`auto-check-updates:${args.preferences.autoCheckUpdates}`);
             emit('client-state', client);
+            return;
+          }
+          if (command === 'check_updates') {
+            updater = { ...updater, revision: updater.revision + 1, message: '当前已是最新版本' };
+            emit('updates-state', updater);
             return;
           }
           if (command === 'network_action') {

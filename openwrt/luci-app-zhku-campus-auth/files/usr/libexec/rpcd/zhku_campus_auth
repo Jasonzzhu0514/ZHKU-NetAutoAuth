@@ -1,0 +1,37 @@
+#!/bin/sh
+
+case "$1:$2" in
+	list:) printf '{"status":{},"probe":{},"login":{"profile":"string"},"logout":{}}\n' ;;
+	call:probe) exec /usr/libexec/zhku-campus-auth --status ;;
+	call:login)
+		profile=$(jsonfilter -e '@.profile' 2>/dev/null)
+		case "$profile" in
+			''|none|*[!a-zA-Z0-9_]*) printf '{"state":"missing_credentials"}\n'; exit 0 ;;
+		esac
+		exec /usr/libexec/zhku-campus-auth --login "$profile"
+		;;
+	call:logout) exec /usr/libexec/zhku-campus-auth --logout ;;
+	call:status)
+		if [ "$(uci -q get zhku-campus-auth.main.enabled)" != 1 ]; then
+			printf '{"state":"disabled"}\n'
+			exit 0
+		fi
+		if [ -f /var/run/zhku-campus-auth/paused ]; then
+			printf '{"state":"paused","guardPaused":true}\n'
+			exit 0
+		fi
+		file=/var/run/zhku-campus-auth/status
+		if [ -r "$file" ]; then
+			data=$(cat "$file")
+			pid=$(printf '%s' "$data" | jsonfilter -e '@.pid' 2>/dev/null)
+			case "$pid" in ''|0|*[!0-9]*) pid= ;; esac
+			if [ -n "$pid" ] && [ -r "/proc/$pid/cmdline" ] &&
+				tr '\000' '\n' < "/proc/$pid/cmdline" | grep -qx '/usr/libexec/zhku-campus-auth'; then
+				printf '%s\n' "$data"
+				exit 0
+			fi
+		fi
+		printf '{"state":"stopped"}\n'
+		;;
+	*) exit 1 ;;
+esac
