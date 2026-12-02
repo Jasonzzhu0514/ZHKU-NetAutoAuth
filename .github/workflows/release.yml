@@ -1,4 +1,4 @@
-name: Windows desktop release
+name: ZHKU-NetAutoAuth release
 
 on:
   push:
@@ -13,10 +13,12 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
+  electron:
+    uses: ./.github/workflows/electron-preview.yml
+
+  # Keep the v2.4 Windows updater's original assets available during the migration.
+  windows-legacy:
     runs-on: windows-latest
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -50,13 +52,41 @@ jobs:
             dist/ZHKU-NetAutoAuth.exe
             dist/ZHKU-NetAutoAuth-Setup.exe
           if-no-files-found: error
+
+  openwrt:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install OpenWrt SDK prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential clang flex bison g++ gawk gcc-multilib gettext git libncurses-dev libssl-dev python3 python3-setuptools rsync swig unzip wget zlib1g-dev zstd busybox jq
+      - name: Test LuCI client
+        run: python3 openwrt/tests/test_portal.py
+      - name: Build OpenWrt APK
+        run: ./scripts/build-openwrt.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OpenWrt-APK
+          path: dist/openwrt/*.apk
+          if-no-files-found: error
+
+  publish:
+    needs: [electron, windows-legacy, openwrt]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
       - name: Publish GitHub release
-        if: startsWith(github.ref, 'refs/tags/')
-        shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
-          & gh release create $env:RELEASE_TAG ./dist/ZHKU-NetAutoAuth-Setup.exe ./dist/ZHKU-NetAutoAuth.exe --verify-tag --title "ZHKU-NetAutoAuth $env:RELEASE_TAG" --generate-notes
-          if ($LASTEXITCODE -ne 0) { throw 'GitHub release publication failed.' }
+          (cd dist && sha256sum ./*.exe ./*.deb ./*.AppImage ./*.apk > SHA256SUMS)
+          gh release create "$RELEASE_TAG" dist/*.exe dist/*.deb dist/*.AppImage dist/*.apk dist/SHA256SUMS --verify-tag --title "ZHKU-NetAutoAuth $RELEASE_TAG" --generate-notes

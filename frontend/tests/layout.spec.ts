@@ -57,7 +57,7 @@ test('侧边栏切换页面，设置固定在左下角，返回主页恢复连�
   expect(settings!.y).toBeGreaterThan(600);
   await page.getByRole('button', { name: '设置', exact: true }).click();
   await expect(page.getByRole('heading', { name: '设置', exact: true })).toBeVisible();
-  await expect(page.getByText('软件更新', { exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: '关于', exact: true })).toBeVisible();
   await expect(page.locator('.network-card')).toBeHidden();
   await page.getByRole('button', { name: '主页', exact: true }).click();
   await expect(page.locator('.network-card')).toBeVisible();

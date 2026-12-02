@@ -50,7 +50,7 @@ fn restore_file(target: &Path, backup: &Path) -> Result<(), String> {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests {
     use super::*;
 

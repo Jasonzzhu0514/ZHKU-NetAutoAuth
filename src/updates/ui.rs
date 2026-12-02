@@ -27,11 +27,7 @@ impl Updater {
     }
     pub fn ui(&mut self, ui: &mut egui::Ui) {
         ui.label(egui::RichText::new("软件更新").strong());
-        let edition = if self.mode == InstallMode::Installed {
-            "安装版"
-        } else {
-            "便携版"
-        };
+        let edition = self.mode.edition();
         ui.label(format!(
             "当前版本 {} · {edition}",
             env!("CARGO_PKG_VERSION")
@@ -62,7 +58,7 @@ impl Updater {
             {
                 self.check(ui.ctx(), false);
             }
-            if self.release.is_some() && self.receiver.is_none() {
+            if platform::INSTALL_SUPPORTED && self.release.is_some() && self.receiver.is_none() {
                 if self.prepared.is_some() {
                     if ui.button("安装并重启").clicked() {
                         self.confirm_install = true;
@@ -73,6 +69,9 @@ impl Updater {
             }
             ui.hyperlink_to("发布页面", releases::RELEASES_URL);
         });
+        if !platform::INSTALL_SUPPORTED {
+            ui.label(platform::MANUAL_UPDATE);
+        }
         if let Some(release) = &self.release {
             ui.hyperlink_to(format!("{} 更新说明", release.version), &release.page);
             egui::ScrollArea::vertical()

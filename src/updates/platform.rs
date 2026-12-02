@@ -1,6 +1,10 @@
 use super::releases::InstallMode;
 use std::path::Path;
 
+pub(super) const INSTALL_SUPPORTED: bool = cfg!(windows);
+pub(super) const MANUAL_UPDATE: &str =
+    "请从发布页面下载对应的 Ubuntu 安装包，使用软件安装器或 apt 安装更新";
+
 #[cfg(windows)]
 pub(super) fn wide(value: &std::ffi::OsStr) -> Vec<u16> {
     use std::os::windows::ffi::OsStrExt;
@@ -8,6 +12,16 @@ pub(super) fn wide(value: &std::ffi::OsStr) -> Vec<u16> {
 }
 
 pub(super) fn mode(target: &Path) -> InstallMode {
+    if cfg!(target_os = "linux") {
+        return if target
+            .file_name()
+            .is_some_and(|name| name == "zhku-netautoauth-gui")
+        {
+            InstallMode::LinuxNative
+        } else {
+            InstallMode::LinuxDesktop
+        };
+    }
     if let Some(directory) = super::registry::install_dir()
         && let (Ok(registered), Ok(actual)) = (
             directory.join("ZHKU-NetAutoAuth.exe").canonicalize(),
@@ -21,6 +35,7 @@ pub(super) fn mode(target: &Path) -> InstallMode {
 }
 
 pub(super) fn wait_parent(pid: u32) -> Result<(), String> {
+    let _ = pid;
     #[cfg(windows)]
     unsafe {
         use windows_sys::Win32::{

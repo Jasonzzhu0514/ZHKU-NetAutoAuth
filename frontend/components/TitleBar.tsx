@@ -1,5 +1,4 @@
-import { isTauri } from '@tauri-apps/api/core';
-import { getCurrentWindow } from '@tauri-apps/api/window';
+import { isDesktop, onWindowChanged, windowAction } from '../desktopBridge';
 import { DismissRegular, SquareMultipleRegular, SquareRegular, SubtractRegular, Wifi1Regular } from '@fluentui/react-icons';
 import { useEffect, useState } from 'react';
 import type { Desktop } from '../useDesktop';
@@ -7,16 +6,15 @@ import type { Desktop } from '../useDesktop';
 export function TitleBar({ desktop }: { desktop: Desktop }) {
   const [maximized, setMaximized] = useState(false);
   useEffect(() => {
-    if (!isTauri()) return;
-    const window = getCurrentWindow();
+    if (!isDesktop()) return;
     let alive = true;
-    const update = () => { void window.isMaximized().then((value) => { if (alive) setMaximized(value); }).catch(() => {}); };
+    const update = () => { void windowAction('isMaximized').then((value) => { if (alive) setMaximized(value === true); }).catch(() => {}); };
     update();
-    const subscription = window.onResized(update);
+    const subscription = onWindowChanged(update);
     return () => { alive = false; void subscription.then((unlisten) => unlisten()); };
   }, []);
   const control = (action: 'minimize' | 'toggleMaximize' | 'close') => {
-    if (isTauri()) void getCurrentWindow()[action]().catch((error) => desktop.setError(String(error)));
+    if (isDesktop()) void windowAction(action).catch((error) => desktop.setError(String(error)));
   };
   return <div className="window-titlebar">
     <div className="window-drag-area" data-tauri-drag-region>

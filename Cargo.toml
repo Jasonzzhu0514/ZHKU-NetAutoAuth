@@ -1,13 +1,22 @@
 [package]
 name = "zhku-netautoauth-gui"
-version = "2.4.0"
+version = "2.5.0"
 edition = "2024"
 license = "MIT"
-description = "白云校区校园网自动认证 Windows 桌面客户端"
+description = "白云校区校园网自动认证桌面客户端"
 publish = false
 
+[features]
+default = ["legacy-gui"]
+legacy-gui = ["dep:eframe", "dep:gtk", "dep:raw-window-handle", "dep:tray-icon", "dep:winit"]
+
+[[bin]]
+name = "zhku-netautoauth-gui"
+path = "src/main.rs"
+required-features = ["legacy-gui"]
+
 [dependencies]
-eframe = "0.31"
+eframe = { version = "0.31", optional = true }
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls", "gzip", "charset", "system-proxy"] }
 serde_json = "1"
 regex = "1"
@@ -25,7 +34,15 @@ hyper-util = { version = "0.1", features = ["client-proxy-system"] }
 [dev-dependencies]
 rcgen = "0.13"
 
+[target.'cfg(target_os = "linux")'.dependencies]
+aes-gcm = "0.10"
+keyring = { version = "3.6", default-features = false, features = ["sync-secret-service", "crypto-rust"] }
+gtk = { version = "0.18", optional = true }
+tray-icon = { version = "0.21", optional = true }
+dbus = { version = "0.9", features = ["vendored"] }
+winit = { version = "0.30", default-features = false, features = ["x11"], optional = true }
+
 [target.'cfg(windows)'.dependencies]
-raw-window-handle = "0.6"
-tray-icon = "0.21"
+raw-window-handle = { version = "0.6", optional = true }
+tray-icon = { version = "0.21", optional = true }
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Cryptography", "Win32_UI_WindowsAndMessaging", "Win32_System_Registry", "Win32_System_Threading", "Win32_Storage_FileSystem"] }

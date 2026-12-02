@@ -1,6 +1,6 @@
 import { Button, Card, Spinner, Tooltip } from '@fluentui/react-components';
 import { ArrowSyncRegular, OpenRegular } from '@fluentui/react-icons';
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../desktopBridge';
 import type { Desktop } from '../useDesktop';
 import { logTime } from '../logTime';
 

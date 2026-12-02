@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { copyText, invoke } from '../desktopBridge';
 import { Button, Card, Checkbox, Tooltip } from '@fluentui/react-components';
 import { CopyRegular, DeleteRegular, DocumentTextRegular } from '@fluentui/react-icons';
 import { useVirtualizer } from '@tanstack/react-virtual';
@@ -37,7 +37,7 @@ export function LogsCard({ desktop, active }: { desktop: Desktop; active: boolea
   useEffect(() => { if (active) virtual.measure(); }, [active]);
   useEffect(() => { if (active && tail.current && visible.length) virtual.scrollToIndex(visible.length - 1, { align: 'end' }); }, [active, visible.length]);
   const copy = () => desktop.run(async () => {
-    await navigator.clipboard.writeText(visible.map((log) => `${logTime(log.timestampMs).text} ${log.level} ${log.message}`).join('\n'));
+    await copyText(visible.map((log) => `${logTime(log.timestampMs).text} ${log.level} ${log.message}`).join('\n'));
   });
   return <Card className="logs-card expanded">
     <div className="logs-toolbar">

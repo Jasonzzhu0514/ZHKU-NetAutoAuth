@@ -30,18 +30,26 @@ button, input { font: inherit; }
 .page-logs.app-shell { overflow: hidden; }
 .settings-card.fui-Card { background: var(--card); border: 1px solid var(--border);
   border-radius: 8px; box-shadow: none; padding: 24px; }
+.about-section { display: grid; gap: 10px; }
 .about-card.fui-Card { background: var(--card); border: 1px solid var(--border); border-radius: 8px;
-  box-shadow: none; padding: 24px; gap: 14px; flex-shrink: 0; }
-.about-identity, .about-links { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.about-identity > strong { font-size: 16px; font-weight: 600; }
-.about-license.fui-Button { align-self: flex-start; min-width: 0; padding: 0; font-size: 12px; color: var(--muted); }
+  box-shadow: none; padding: 0 18px; gap: 0; }
+.about-block { padding: 12px 0; }
+.about-block + .about-block { border-top: 1px solid var(--divider); }
+.about-block:first-child { display: grid; gap: 8px; }
+.about-row, .about-links { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
+.about-row { justify-content: space-between; }
+.about-row > strong, .about-row > div > strong { font-weight: 600; }
+.about-identity { display: grid; gap: 2px; overflow-wrap: anywhere; }
+.about-identity > span { font-size: 12px; color: var(--muted); }
+.about-row .about-star.fui-Button:not(:disabled) { color: var(--brand); }
+.about-links { gap: 4px; }
 .license-text { max-height: min(60vh, 420px); overflow: auto; margin: 0; white-space: pre-wrap;
   overflow-wrap: anywhere; font: 12px/20px "Cascadia Mono", Consolas, monospace; }
 .settings-panel { max-width: 760px; }
 .logs-caption { font-size: 13px; color: var(--muted); padding-left: 6px; }
 .window-titlebar { height: 40px; flex-shrink: 0; display: flex; align-items: stretch;
   background: var(--page); user-select: none; }
-.window-drag-area { flex: 1; min-width: 0; display: flex; align-items: center; gap: 9px; padding: 0 14px; }
+.window-drag-area { -webkit-app-region: drag; flex: 1; min-width: 0; display: flex; align-items: center; gap: 9px; padding: 0 14px; }
 .window-drag-area > * { pointer-events: none; }
 .window-drag-area > svg { color: var(--brand); font-size: 18px; }
 .window-drag-area > span { font-size: 12px; color: #dedee3; }
@@ -58,7 +66,7 @@ button, input { font: inherit; }
   display: flex; flex-direction: column; gap: 20px; overflow: auto; min-width: 0;
   container-type: inline-size; container-name: workspace; }
 .page-header, .network-heading, .connection-buttons, .guard-section,
-.logs-toolbar, .log-actions, .section-heading, .update-actions, .saved-account-row { display: flex; align-items: center; }
+.logs-toolbar, .log-actions, .update-actions, .saved-account-row { display: flex; align-items: center; }
 .page-header { justify-content: space-between; min-height: 40px; flex-shrink: 0; gap: 12px; }
 h1 { font-size: 24px; line-height: 32px; font-weight: 600; margin: 0; letter-spacing: -.4px; }
 h2 { font-size: 22px; line-height: 30px; font-weight: 600; margin: 6px 0 0; display: flex; align-items: center; gap: 9px; }
@@ -129,10 +137,6 @@ h4 { font-size: 15px; font-weight: 600; margin: 0 0 10px; }
 .interval-setting { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 6px; }
 .interval-setting > .fui-Input { width: 180px; height: 38px; background: var(--inset); }
 .interval-setting > .fui-Button { height: 38px; }
-.section-heading { justify-content: space-between; gap: 12px; }
-.section-heading > h4 { margin: 0; }
-.updates-section { display: flex; flex-direction: column; gap: 12px; }
-.updates-section > .fui-Checkbox { margin-left: -8px; }
 .update-message { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; color: var(--muted); font-size: 13px; }
 .error-text { color: var(--danger); }
 .download-progress { display: flex; align-items: center; gap: 12px; }

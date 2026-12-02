@@ -100,9 +100,18 @@ fn crypt(bytes: &[u8], decrypt: bool) -> Result<Zeroizing<Vec<u8>>, String> {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
+#[path = "storage/linux.rs"]
+mod linux;
+
+#[cfg(target_os = "linux")]
+fn crypt(bytes: &[u8], decrypt: bool) -> Result<Zeroizing<Vec<u8>>, String> {
+    linux::crypt(bytes, decrypt)
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
 fn crypt(_: &[u8], _: bool) -> Result<Zeroizing<Vec<u8>>, String> {
-    Err("此客户端的凭据保存仅支持 Windows".into())
+    Err("当前系统暂不支持保存凭据".into())
 }
 
 pub fn load(file: &Path) -> Result<Settings, String> {
@@ -242,7 +251,11 @@ mod tests {
         assert!(!settings.auto_login);
     }
     #[test]
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
+    #[cfg_attr(
+        target_os = "linux",
+        ignore = "requires a private unlocked Secret Service"
+    )]
     fn encrypted_storage_roundtrip_replacement_and_deletion() {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("credentials.dat");

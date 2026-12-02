@@ -58,7 +58,7 @@ pub fn install(app: &App) -> tauri::Result<()> {
     TrayIconBuilder::with_id("main")
         .icon(icon)
         .menu(&menu)
-        .show_menu_on_left_click(false)
+        .show_menu_on_left_click(cfg!(target_os = "linux"))
         .tooltip("ZHKU-NetAutoAuth")
         .on_menu_event(|app, event| match event.id.as_ref() {
             "show" => show(app),
