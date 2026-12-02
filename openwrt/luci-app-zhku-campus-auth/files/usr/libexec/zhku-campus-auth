@@ -1,0 +1,267 @@
+#!/bin/sh
+
+set -f
+umask 077
+export LC_ALL=C
+
+office=http://10.255.255.254
+config_server="$office:801"
+page=/a79.htm
+run_dir=/var/run/zhku-campus-auth
+config=zhku-campus-auth
+request_timeout=8
+
+# curl reads sensitive query fields from stdin, keeping them out of argv and logs.
+curl_field() {
+	local escaped
+	escaped=$(printf '%s' "$1" | sed 's/[\\"]/\\&/g')
+	printf 'data-urlencode = "%s"\n' "$escaped"
+}
+
+fetch() {
+	local response
+	response=$(curl -q --silent --fail --noproxy '*' --proto '=http' \
+		--connect-timeout 3 --max-time "$request_timeout" --max-filesize 1048576 \
+		--write-out '%{http_code}' --referer "$office$page" \
+		--header 'Cache-Control: no-cache' "$@" 2>/dev/null) || return 1
+	case "$response" in
+		*2[0-9][0-9]) printf '%s' "${response%???}" ;;
+		*) return 1 ;;
+	esac
+}
+
+api() {
+	local url="$1" field response
+	shift
+	response=$(
+		{
+			curl_field callback=campusAuth
+			for field in "$@"; do curl_field "$field"; done
+			curl_field jsVersion=4.X
+			curl_field "v=$(date +%s)"
+			curl_field lang=zh
+		} | fetch --get --config - "$url"
+	) || return 1
+	# Strip only the known callback wrapper. jsonfilter validates the resulting JSON.
+	printf '%s\n' "$response" | sed -e '1s/^[[:space:]]*campusAuth[[:space:]]*(//' \
+		-e '$s/)[[:space:]]*;\{0,1\}[[:space:]]*$//'
+}
+
+check_status() {
+	local response field value
+	network_state=unknown
+	ip=
+	mac=
+	online_account=
+	response=$(api "$office/drcom/chkstatus") || return 1
+	case "$(printf '%s' "$response" | jsonfilter -e '@.result' 2>/dev/null)" in
+		1) network_state=online ;;
+		0) network_state=offline ;;
+		*) return 1 ;;
+	esac
+	# Keep only expected address characters before including values in JSON.
+	for field in v4ip v46ip ss5; do
+		value=$(printf '%s' "$response" | jsonfilter -e "@.$field" 2>/dev/null)
+		case "$value" in
+			''|*[!0-9a-fA-F:.]*) continue ;;
+			*.*|*:*) [ "${#value}" -le 45 ] || continue; ip=$value; break ;;
+		esac
+	done
+	if [ "$network_state" = online ]; then
+		value=$(printf '%s' "$response" | jsonfilter -e '@.olmac' 2>/dev/null)
+		case "$value" in
+			*[!0-9a-fA-F:-]*) ;;
+			????????????|?????????????????) mac=$value ;;
+		esac
+		value=$(printf '%s' "$response" | jsonfilter -e '@.uid' 2>/dev/null)
+		case "$value" in
+			*'
+'*) ;;
+			*)
+				if [ "${#value}" -le 256 ] && ! printf '%s' "$value" | grep -q '[[:cntrl:]]'; then
+					online_account=$(printf '%s' "$value" | sed 's/[\\"]/\\&/g')
+				fi
+				;;
+		esac
+	fi
+	return 0
+}
+
+login() {
+	local html vlan response method md5 attempt
+	html=$(fetch "$office$page") || return 1
+	vlan=$(printf '%s\n' "$html" |
+		sed -nE "s/.*vlanid[[:space:]]*=[[:space:]]*['\"]([0-9]{0,4})['\"].*/\1/p" | head -n 1)
+	response=$(api "$config_server/eportal/portal/page/loadConfig" \
+		program_index= "wlan_vlan_id=$vlan" gw_id=000000000000) || return 1
+	method=$(printf '%s' "$response" | jsonfilter -e '@.data.login_method' 2>/dev/null)
+	md5=$(printf '%s' "$response" | jsonfilter -e '@.data.en_md5' 2>/dev/null)
+	[ "$method" = 0 ] || return 2
+	case "$md5" in 0|'') ;; *) return 2 ;; esac
+
+	# Use the same ordered fields as the desktop client. Verify with chkstatus.
+	api "$office/drcom/login" "DDDDD=$username" "upass=$password" \
+		0MKKey=123456 R1=0 R2= R3=0 R6=0 para=00 v6ip= terminal_type=1 >/dev/null
+	for attempt in 1 2 3; do
+		[ "$attempt" = 1 ] || sleep 1
+		check_status && [ "$network_state" = online ] && return 0
+	done
+	return 1
+}
+
+publish() {
+	# Publish only fixed states, address fields, PID and timestamp.
+	local temporary
+	temporary=$(mktemp "$run_dir/status.XXXXXX") || return 1
+	if status_json "$1" > "$temporary" &&
+		mv -f "$temporary" "$run_dir/status"; then
+		return 0
+	fi
+	rm -f "$temporary"
+	return 1
+}
+
+status_json() {
+	local paused=false
+	[ ! -f "$run_dir/paused" ] || paused=true
+	printf '{"state":"%s","pid":%s,"checkedAt":%s,"ip":"%s","mac":"%s","onlineAccount":"%s","guardPaused":%s}\n' \
+		"$1" "$$" "$(date +%s)" "$ip" "$mac" "$online_account" "$paused"
+}
+
+wait_interval() {
+	sleep "$1" &
+	wait_pid=$!
+	wait "$wait_pid"
+	wait_pid=
+}
+
+load_credentials() {
+	local profile="$1" cr lf
+	case "$profile" in
+		legacy) profile=main ;;
+		''|*[!a-zA-Z0-9_]*|none) return 1 ;;
+		*) [ "$(uci -q get "$config.$profile")" = account ] || return 1 ;;
+	esac
+	username=$(uci -q get "$config.$profile.username")
+	password=$(uci -q get "$config.$profile.password")
+	cr=$(printf '\r')
+	lf='
+'
+	case "$username$password" in
+		*"$cr"*|*"$lf"*) return 1 ;;
+	esac
+	[ -n "$username" ] && [ -n "$password" ] &&
+		[ "${#username}" -le 256 ] && [ "${#password}" -le 1024 ]
+}
+
+authenticate() {
+	login
+	case "$?" in
+		0) state=online ;;
+		2) state=unsupported ;;
+		*) state=failed ;;
+	esac
+}
+
+manual_action() (
+	if ! flock -n 9; then
+		status_json busy
+		return
+	fi
+	request_timeout=4
+	check_status
+	case "$1:$network_state" in
+		--login:online) state=already_online ;;
+		--login:offline)
+			if load_credentials "$2"; then
+				authenticate
+				if [ "$state" = online ]; then
+					rm -f "$run_dir/paused"
+				fi
+			else
+				state=missing_credentials
+			fi
+			;;
+		--logout:online|--logout:offline)
+			if ! : > "$run_dir/paused"; then
+				status_json failed
+				return
+			fi
+			state=offline
+			if [ "$network_state" = online ]; then
+				api "$office/drcom/logout" >/dev/null
+				state=logout_failed
+				for attempt in 1 2 3; do
+					[ "$attempt" = 1 ] || sleep 1
+					if check_status && [ "$network_state" = offline ]; then
+						state=offline
+						break
+					fi
+				done
+			fi
+			;;
+		*) state=unknown ;;
+	esac
+	status_json "$state"
+)
+
+guard_cycle() {
+	flock -n 9 || return 2
+	[ ! -f "$run_dir/paused" ] || return 2
+	check_status
+	state=$network_state
+	if [ "$state" = offline ]; then
+		publish authenticating
+		authenticate
+	fi
+	publish "$state"
+	[ "$state" = online ]
+}
+
+main() {
+	local interval delay result profile
+	trap '[ -z "$wait_pid" ] || kill "$wait_pid" 2>/dev/null; exit 0' TERM INT
+	[ "$(uci -q get "$config.main.enabled")" = 1 ] || exit 0
+	profile=$(uci -q get "$config.main.active_profile")
+	load_credentials "${profile:-legacy}" || wait_for_credentials
+	interval=$(uci -q get "$config.main.interval")
+	case "$interval" in ''|*[!0-9]*|0*|?????*) interval=30 ;; esac
+	[ "$interval" -ge 30 ] && [ "$interval" -le 3600 ] || interval=30
+
+	delay=$interval
+	publish checking
+	while :; do
+		guard_cycle 9>"$run_dir/lock"
+		result=$?
+		if [ "$result" = 0 ] || [ "$result" = 2 ]; then
+			delay=$interval
+			wait_interval "$delay"
+		else
+			wait_interval "$delay"
+			if [ "$delay" -lt 300 ]; then
+				delay=$((delay * 2))
+				[ "$delay" -le 300 ] || delay=300
+			fi
+		fi
+	done
+}
+
+wait_for_credentials() {
+	publish missing_credentials
+	while :; do wait_interval 300; done
+}
+
+case "$1" in
+	--status)
+		check_status
+		status_json "$network_state"
+		;;
+	--login|--logout)
+		mkdir -p "$run_dir" && chmod 0700 "$run_dir" || exit 1
+		manual_action "$@" 9>"$run_dir/lock"
+		;;
+	*)
+		mkdir -p "$run_dir" && chmod 0700 "$run_dir" || exit 1
+		main
+		;;
+esac

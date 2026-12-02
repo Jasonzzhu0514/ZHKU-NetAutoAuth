@@ -14,6 +14,8 @@
 
 ## 下载
 
+路由器使用 OpenWrt 时，可单独构建 LuCI 版。它支持白云校区办公区自动认证和断线守护，详见 [OpenWrt 版本](openwrt/README.md)。
+
 前往 [GitHub Releases](https://github.com/Jasonzzhu0514/ZHKU-NetAutoAuth/releases)，下载 Windows 桌面版的 exe 附件。无需安装 Python 或 Rust。
 
 | 版本 | 下载文件 | 怎么选？ |

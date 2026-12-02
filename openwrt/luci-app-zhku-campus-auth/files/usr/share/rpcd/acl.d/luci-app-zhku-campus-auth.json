@@ -1,0 +1,13 @@
+{
+  "luci-app-zhku-campus-auth": {
+    "description": "Configure ZHKU Baiyun campus authentication",
+    "read": {
+      "ubus": { "zhku_campus_auth": ["status", "probe"] },
+      "uci": ["zhku-campus-auth"]
+    },
+    "write": {
+      "ubus": { "zhku_campus_auth": ["login", "logout"] },
+      "uci": ["zhku-campus-auth"]
+    }
+  }
+}
