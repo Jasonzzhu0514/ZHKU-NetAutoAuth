@@ -27,7 +27,13 @@ jobs:
       - name: Test and package Ubuntu 20.04 compatibility client
         run: ./scripts/build-linux.sh compat
       - name: Check system keyring and hidden-window background updates
-        run: ./scripts/test-linux.sh
+        run: |
+          keyring_bin="$(mktemp -d)"
+          trap 'rm -rf "$keyring_bin"' EXIT
+          # Use an unprivileged copy inside the CI container. The packaged daemon
+          # requests cap_ipc_lock, which is outside the container capability set.
+          install -m 0755 /usr/bin/gnome-keyring-daemon "$keyring_bin/gnome-keyring-daemon"
+          PATH="$keyring_bin:$PATH" ./scripts/test-linux.sh
       - uses: actions/upload-artifact@v4
         with:
           name: Ubuntu20.04-amd64
