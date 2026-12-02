@@ -4,6 +4,7 @@ import fcntl
 import os
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import tempfile
 import threading
@@ -120,12 +121,12 @@ esac
                     self.assertEqual(reply["state"], "offline")
                     self.assertTrue(reply["guardPaused"])
                     before = len(requests)
-                    guard = subprocess.Popen(command, env=env)
+                    guard = subprocess.Popen(command, env=env, start_new_session=True)
                     try:
                         time.sleep(0.3)
                         self.assertEqual(len(requests), before)
                     finally:
-                        guard.terminate()
+                        os.killpg(guard.pid, signal.SIGTERM)
                         guard.wait(timeout=5)
                     reply = action("--login", "account_test")
                     self.assertEqual(reply["state"], "online")
@@ -139,7 +140,7 @@ esac
                     self.assertEqual(state["onlineAccount"], 'online"account\\01')
                     self.assertFalse((root / "run").exists())
                     return requests
-                proc = subprocess.Popen(["busybox", "ash", str(script)], env=env,
+                proc = subprocess.Popen(command, env=env, start_new_session=True,
                                         stdout=subprocess.PIPE, stderr=subprocess.PIPE)
                 try:
                     until = time.monotonic() + 8
@@ -151,7 +152,9 @@ esac
                     else:
                         self.fail(state_file.read_text() if state_file.exists() else "daemon did not publish state")
                 finally:
-                    proc.terminate()
+                    # Signal the entire test process group so a sleep started
+                    # just before shutdown cannot keep its inherited pipes open.
+                    os.killpg(proc.pid, signal.SIGTERM)
                     output = proc.communicate(timeout=5)
                 self.assertEqual(proc.returncode, 0)
                 self.assertNotIn(TEST_PASSWORD.encode(), b"".join(output))

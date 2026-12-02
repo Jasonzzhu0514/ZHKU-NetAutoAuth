@@ -3,6 +3,10 @@ mod download;
 pub(crate) mod install;
 mod platform;
 mod registry;
+#[allow(
+    dead_code,
+    reason = "the legacy GUI shares the release parser with Electron"
+)]
 mod releases;
 mod ui;
 
