@@ -24,23 +24,22 @@ try {
     env,
   });
   const page = await app.firstWindow();
-  await page.waitForFunction(async () => {
-    const snapshot = await window.zhkuDesktop?.invoke('snapshot');
-    return !!snapshot?.client && !snapshot.client.busy;
-  });
   const firstUse = page.getByRole('button', { name: '知道了' });
   await firstUse.waitFor({ timeout: 3000 }).catch(() => {});
   if (await firstUse.isVisible()) {
     await firstUse.click();
     await firstUse.waitFor({ state: 'hidden' });
   }
-  await page.getByRole('button', { name: '刷新状态' }).waitFor();
+  await page.getByRole('button', { name: '刷新状态', exact: true })
+    .and(page.locator('[aria-disabled="false"]')).waitFor();
   const result = await page.evaluate(async () => ({
     snapshot: await window.zhkuDesktop.invoke('snapshot'),
     isolated: typeof window.require === 'undefined' && typeof window.process === 'undefined',
     tests: await window.zhkuDesktop.invoke('network_tests_snapshot'),
   }));
   assert.equal(result.isolated, true);
+  assert.equal(result.snapshot.client.busy, false);
+  assert.equal(result.snapshot.client.guarding, false);
   assert.equal(result.snapshot.updater.installSupported, false);
   assert.equal(result.snapshot.updater.version, await app.evaluate(({ app }) => app.getVersion()));
   if (process.env.ZHKU_ELECTRON_SMOKE_EDITION) {
